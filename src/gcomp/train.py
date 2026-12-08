@@ -60,7 +60,10 @@ def worker(rank, a, name, store, out_path):
     model = GPT(d=a.d, layers=a.layers, heads=a.heads, ctx=a.ctx)
     params = [p for p in model.parameters()]
     n_params = sum(p.numel() for p in params)
-    opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.1)
+    if a.opt == "adamw":
+        opt = torch.optim.AdamW(params, lr=a.lr, betas=(0.9, 0.95), weight_decay=0.1)
+    else:  # momentum SGD, the setting of the PowerSGD and EF-signSGD papers
+        opt = torch.optim.SGD(params, lr=a.lr, momentum=0.9, nesterov=True)
     comp = compressors.make(name, seed=a.seed)
     comm = Comm(a.world)
     train, val, info = data.load(a.max_bytes)
@@ -136,6 +139,7 @@ def main(argv=None):
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--heads", type=int, default=4)
     ap.add_argument("--lr", type=float, default=3e-3)
+    ap.add_argument("--opt", choices=["adamw", "sgd"], default="adamw")
     ap.add_argument("--warmup", type=int, default=100)
     ap.add_argument("--eval-every", type=int, default=100)
     ap.add_argument("--max-bytes", type=int, default=12_000_000)
