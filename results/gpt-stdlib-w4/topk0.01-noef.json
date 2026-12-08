@@ -1,0 +1,78 @@
+{
+ "compressor": "topk0.01-noef",
+ "world": 4,
+ "n_params": 875264,
+ "steps": 800,
+ "final_val": 2.2411490281422934,
+ "best_val": 2.2411490281422934,
+ "curve": [
+  {
+   "step": 100,
+   "train": 3.7560199522972106,
+   "val": 2.632758140563965
+  },
+  {
+   "step": 200,
+   "train": 2.5280681347846983,
+   "val": 2.4285417397816977
+  },
+  {
+   "step": 300,
+   "train": 2.4274267625808714,
+   "val": 2.3509579499562583
+  },
+  {
+   "step": 400,
+   "train": 2.3754483819007874,
+   "val": 2.310063123703003
+  },
+  {
+   "step": 500,
+   "train": 2.3385065007209778,
+   "val": 2.2836812337239585
+  },
+  {
+   "step": 600,
+   "train": 2.3364091157913207,
+   "val": 2.266813596089681
+  },
+  {
+   "step": 700,
+   "train": 2.303079991340637,
+   "val": 2.249630848566691
+  },
+  {
+   "step": 800,
+   "train": 2.2975989353656767,
+   "val": 2.2411490281422934
+  }
+ ],
+ "payload_bytes_per_step": 70016.0,
+ "ring_bytes_per_step": 210048.0,
+ "dense_bytes_per_step": 3501056,
+ "compression": 50.0036563071298,
+ "compute_ms_per_step": 364.24374549989807,
+ "comm_ms_per_step": 69.7865116250432,
+ "replica_checksum_spread": 0.0,
+ "corpus": {
+  "python": "3.13.14",
+  "train_bytes": 10349469,
+  "val_bytes": 448644
+ },
+ "config": {
+  "world": 4,
+  "threads": 2,
+  "steps": 800,
+  "bs": 16,
+  "ctx": 128,
+  "d": 128,
+  "layers": 4,
+  "heads": 4,
+  "lr": 0.003,
+  "warmup": 100,
+  "eval_every": 100,
+  "max_bytes": 12000000,
+  "seed": 0,
+  "out": "results/gpt-stdlib-w4"
+ }
+}
