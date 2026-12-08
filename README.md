@@ -71,9 +71,22 @@ Validation loss over training (every 100 steps):
 
 - **Quality per byte.** QSGD (8× compression) loses the least (+0.15 nats). PowerSGD rank 4 (20×) costs +0.29, Top-k 1% (50×) costs +0.67, and Random-k 1% (100×) is far behind at +1.34. Random-k with error feedback learns, but every coordinate is updated only once per ~100 steps on average.
 - **Error feedback is what makes biased compressors work.** Removing it raises PowerSGD-4 from 1.54 to 1.98 and Top-k from 1.92 to 2.24. Top-k without EF barely moves after step 500 (2.28 → 2.24).
-- **Except under Adam, for sign.** Scaled sign compression *without* EF (1.36) beats EF-signSGD (2.05) by a wide margin. The EF guarantee of Karimireddy et al. is for SGD. A likely explanation, *not tested here*: Adam already normalises each coordinate, and Adam is close to sign descent, so the sign message loses little information Adam would have used. EF then adds back stale residuals from earlier steps, a delay with no matching benefit. Re-running the sign pair with momentum SGD would test this.
+- **Except for sign, under both optimizers.** Scaled sign compression *without* EF (1.36) beats EF-signSGD (2.05) by a wide margin. I first guessed this was specific to Adam, whose per-coordinate normalisation is close to sign descent already. The momentum-SGD re-run below rules that out.
 - **Scaling with workers decides the winner.** In bytes at W = 4, sign without EF looks best: 16× less traffic for +0.11 nats. At W = 64 its all-gather traffic equals uncompressed all-reduce. QSGD's is 4× worse than uncompressed. PowerSGD-4 stays at 345 KB against 6.9 MB, 20× less at any W.
 - **PowerSGD rank matters.** Rank 1 sends 63% fewer bytes than rank 4 but costs another +0.54 nats on this model.
+
+**Re-run with momentum SGD** (Nesterov 0.9, the optimizer of the PowerSGD and EF-signSGD papers). The learning rate was 1.0, the best of {0.1, 0.3, 1.0} for the uncompressed baseline in a 150-step probe. Raw results are in `results/gpt-stdlib-w4-sgd*`.
+
+| compressor | val loss, 800 steps |
+|---|---|
+| none | 1.279 |
+| signsgd-noef | 1.384 |
+| powersgd4 | 1.507 |
+| signsgd (EF), lr 1.0 | **diverges** (3.8 → 11.5, oscillating from step 100) |
+| signsgd (EF), lr 0.3 | 2.157 (unstable: 2.17 at step 400, 2.60 at 500) |
+| signsgd (EF), lr 0.1 | 2.191 |
+
+Sign without EF behaves the same under SGD as under AdamW. EF-signSGD is the outlier under both, so the Adam-specific explanation is wrong. The likelier cause, *not isolated here*, is the order of operations. Error feedback is applied to the raw gradient and momentum is applied afterwards. Karimireddy et al. analyse EF on the update with no momentum, and the per-tensor scale ‖p‖₁/d grows with the accumulated residual. PowerSGD with EF is stable in the same arrangement (1.507), so the problem is specific to sign. Testing "EF after momentum" is the next experiment.
 
 **Limits.** Each configuration ran once with one seed, at 800 steps on a 0.88M-parameter model, so these are short-horizon results. The gaps might shrink with longer training, as the PowerSGD paper reports at scale. All runs use AdamW with one shared learning rate, untuned per compressor. Communication *time* measured on one machine over loopback is not representative of a network, so the comparison is in bytes. The `comm_ms_per_step` field in each JSON is kept only for completeness.
 
