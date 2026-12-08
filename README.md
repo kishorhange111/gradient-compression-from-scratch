@@ -88,6 +88,24 @@ Validation loss over training (every 100 steps):
 
 Sign without EF behaves the same under SGD as under AdamW. EF-signSGD is the outlier under both, so the Adam-specific explanation is wrong. The likelier cause, *not isolated here*, is the order of operations. Error feedback is applied to the raw gradient and momentum is applied afterwards. Karimireddy et al. analyse EF on the update with no momentum, and the per-tensor scale ‖p‖₁/d grows with the accumulated residual. PowerSGD with EF is stable in the same arrangement (1.507), so the problem is specific to sign. Testing "EF after momentum" is the next experiment.
 
+## What compression costs in compute (GPU)
+
+Compression is not free. Encoding runs on the critical path between backward and the optimizer step, so a compressor pays only while the transfer time it saves exceeds its compute time. `python -m gcomp.bench_gpu` times one full `reduce` call with no network: flatten, error feedback, encode and decode. The gradients are shaped like 4 transformer blocks at d = 2048 (201M parameters). It then computes the **break-even bandwidth** for 8 workers on a ring, B* = (dense ring bytes − compressed ring bytes) / compute time. On links faster than B*, plain fp32 all-reduce wins. Measured on a **Tesla T4** (`results/gpu-cost-t4.json`; median of 5):
+
+| compressor | compute per step | ring MB at W = 8 | break-even link |
+|---|---|---|---|
+| none (flatten only) | 13.5 ms | 1409 | — |
+| powersgd1 | 38.2 ms | 0.9 | 295 Gbit/s |
+| powersgd4 | 41.3 ms | 3.7 | 272 Gbit/s |
+| randomk0.01 | 48.0 ms | 14.0 | 233 Gbit/s |
+| topk0.01 | 82.7 ms | 112.7 | 125 Gbit/s |
+| signsgd | 240.5 ms | 176.2 | 41 Gbit/s |
+| qsgd7 | 173.3 ms | 715.7 | 32 Gbit/s |
+
+- **PowerSGD is the cheapest to compute *and* the smallest on the wire.** Its work is two thin matmuls and a QR per layer, which GPUs do well. It pays on any link slower than about 270 Gbit/s: every Ethernet or InfiniBand link between nodes. Inside an NVLink node it doesn't pay; NVLink is several Tbit/s.
+- **Selection and bit-twiddling are expensive.** Top-k's selection over 201M values costs 2× PowerSGD's compute. Sign packing and QSGD's stochastic rounding, written as plain PyTorch elementwise ops, cost 4–6×. That pushes their break-even down to 32–41 Gbit/s, below the 100–400 Gbit/s links of a modern cluster.
+- These are straightforward PyTorch implementations on a T4. Fused kernels or a faster GPU would cut compute time and raise every break-even point. The *ordering* reflects the operations themselves: matmuls are cheap and selection or packing is not.
+
 **Limits.** Each configuration ran once with one seed, at 800 steps on a 0.88M-parameter model, so these are short-horizon results. The gaps might shrink with longer training, as the PowerSGD paper reports at scale. All runs use AdamW with one shared learning rate, untuned per compressor. Communication *time* measured on one machine over loopback is not representative of a network, so the comparison is in bytes. The `comm_ms_per_step` field in each JSON is kept only for completeness.
 
 ## Tests

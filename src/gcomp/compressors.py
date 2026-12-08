@@ -121,9 +121,12 @@ class RandomK(_EF):
         p = self.add_error(_flat(grads))
         d = p.numel()
         k = max(1, int(d * self.ratio))
-        g = torch.Generator().manual_seed(self.seed * 1_000_003 + self.step)
+        g = torch.Generator(device=p.device).manual_seed(self.seed * 1_000_003 + self.step)
         self.step += 1
-        idx = torch.randperm(d, generator=g)[:k]
+        # k draws with replacement, deduplicated: no O(d) permutation (300M-entry randperm
+        # needs gigabytes); at k/d = 1% about 0.5% of draws collide and are dropped
+        idx = torch.randint(0, d, (k,), generator=g, device=p.device).unique()
+        k = idx.numel()
         vals = p[idx].clone()
         sent = torch.zeros_like(p)
         sent[idx] = vals
@@ -139,12 +142,12 @@ def pack_bits(b: torch.Tensor) -> torch.Tensor:
     n = b.numel()
     pad = (-n) % 8
     b = torch.cat([b.reshape(-1), b.new_zeros(pad)]).view(-1, 8).to(torch.uint8)
-    w = torch.tensor([1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8)
+    w = torch.tensor([1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8, device=b.device)
     return (b * w).sum(1, dtype=torch.uint8)
 
 
 def unpack_bits(packed: torch.Tensor, n: int) -> torch.Tensor:
-    w = torch.tensor([1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8)
+    w = torch.tensor([1, 2, 4, 8, 16, 32, 64, 128], dtype=torch.uint8, device=packed.device)
     return (packed.unsqueeze(1) & w).ne(0).reshape(-1)[:n]
 
 
@@ -165,12 +168,12 @@ class SignSGD(_EF):
         scales = torch.stack([q.abs().mean() for q in parts])
         bits = pack_bits(p >= 0)
         sign = unpack_bits(bits, p.numel()).float() * 2 - 1
-        rep = torch.repeat_interleave(scales, torch.tensor(sizes))
+        rep = torch.repeat_interleave(scales, torch.tensor(sizes, device=p.device))
         self.set_error(p, sign * rep)
         out = torch.zeros_like(p)
         for b, s in zip(comm.all_gather(bits), comm.all_gather(scales), strict=True):
             out += (unpack_bits(b, p.numel()).float() * 2 - 1) * torch.repeat_interleave(
-                s, torch.tensor(sizes)
+                s, torch.tensor(sizes, device=p.device)
             )
         _unflat(out / comm.world, grads)
 
@@ -191,14 +194,17 @@ class QSGD:
 
     def encode(self, v: torch.Tensor, rank: int = 0):
         if self.gen is None:
-            self.gen = torch.Generator().manual_seed(self.seed * 7919 + rank)
+            self.gen = torch.Generator(device=v.device).manual_seed(self.seed * 7919 + rank)
         d = v.numel()
         pad = (-d) % self.bucket
         x = torch.cat([v, v.new_zeros(pad)]).view(-1, self.bucket)
         norms = x.norm(dim=1)
         safe = torch.where(norms > 0, norms, torch.ones_like(norms))
         r = x.abs() / safe[:, None] * self.s
-        lvl = r.floor() + (torch.rand(r.shape, generator=self.gen) < (r - r.floor())).float()
+        lvl = (
+            r.floor()
+            + (torch.rand(r.shape, generator=self.gen, device=r.device) < (r - r.floor())).float()
+        )
         q = (lvl * x.sign()).to(torch.int8).reshape(-1)
         if self.s <= 7:  # two signed 4-bit levels per byte
             u = (q + 8).to(torch.uint8).view(-1, 2)
@@ -272,7 +278,7 @@ class PowerSGD:
             M[i] = p
             if i not in self.Q:  # same seed on every worker -> identical initial Q
                 gen = torch.Generator().manual_seed(self.seed * 1009 + i)
-                self.Q[i] = torch.randn(p.shape[1], self.r, generator=gen)
+                self.Q[i] = torch.randn(p.shape[1], self.r, generator=gen).to(p.device)
         Ps = [M[i] @ self.Q[i] for i in mats]
         flat = comm.all_reduce_mean(torch.cat([P.reshape(-1) for P in Ps]))
         off = 0
