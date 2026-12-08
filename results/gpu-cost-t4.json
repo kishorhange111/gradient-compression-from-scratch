@@ -1,0 +1,58 @@
+{
+ "device": "Tesla T4",
+ "torch": "2.14.1+cu130",
+ "params": 201326592,
+ "world_model": 8,
+ "dense_ring_MB": 1409.286144,
+ "rows": [
+  {
+   "compressor": "none",
+   "compute_ms": 13.505300999995029,
+   "payload_MB": 805.306368,
+   "ring_MB": 1409.286144,
+   "breakeven_Gbps": null
+  },
+  {
+   "compressor": "powersgd4",
+   "compute_ms": 41.28608999999983,
+   "payload_MB": 2.097152,
+   "ring_MB": 3.670016,
+   "breakeven_Gbps": 272.3660444474167
+  },
+  {
+   "compressor": "powersgd1",
+   "compute_ms": 38.17554300000836,
+   "payload_MB": 0.524288,
+   "ring_MB": 0.917504,
+   "breakeven_Gbps": 295.1352681479222
+  },
+  {
+   "compressor": "topk0.01",
+   "compute_ms": 82.73644700000204,
+   "payload_MB": 16.10612,
+   "ring_MB": 112.74284,
+   "breakeven_Gbps": 125.3661089894245
+  },
+  {
+   "compressor": "randomk0.01",
+   "compute_ms": 47.98277399999051,
+   "payload_MB": 8.0127872,
+   "ring_MB": 14.0223776,
+   "breakeven_Gbps": 232.62744524112355
+  },
+  {
+   "compressor": "qsgd7",
+   "compute_ms": 173.3132180000041,
+   "payload_MB": 102.23616,
+   "ring_MB": 715.65312,
+   "breakeven_Gbps": 32.01754751331124
+  },
+  {
+   "compressor": "signsgd",
+   "compute_ms": 240.45814499999096,
+   "payload_MB": 25.165888,
+   "ring_MB": 176.161216,
+   "breakeven_Gbps": 41.025848486023925
+  }
+ ]
+}
