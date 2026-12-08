@@ -123,7 +123,10 @@ class RandomK(_EF):
         k = max(1, int(d * self.ratio))
         g = torch.Generator(device=p.device).manual_seed(self.seed * 1_000_003 + self.step)
         self.step += 1
-        idx = torch.randperm(d, generator=g, device=p.device)[:k]
+        # k draws with replacement, deduplicated: no O(d) permutation (300M-entry randperm
+        # needs gigabytes); at k/d = 1% about 0.5% of draws collide and are dropped
+        idx = torch.randint(0, d, (k,), generator=g, device=p.device).unique()
+        k = idx.numel()
         vals = p[idx].clone()
         sent = torch.zeros_like(p)
         sent[idx] = vals
